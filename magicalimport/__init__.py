@@ -117,7 +117,7 @@ def import_from_physical_path(path, as_=None, here=None, _depth=1, cwd=True):
                     # parent_module.__file__ = init_py
                 except PermissionError as e:
                     module_id = module_id.replace(".", "_")
-                    logger.warn(
+                    logger.warning(
                         "open %s, cannot accessable (%r). new module_id is %r",
                         init_py,
                         e,
