@@ -1,7 +1,7 @@
 # magicalimport
 
 [![PyPI version](https://badge.fury.io/py/magicalimport.svg)](https://badge.fury.io/py/magicalimport)
-[![Build Status](https://travis-ci.org/podhmo/magicalimport.svg?branch=master)](https://travis-ci.org/podhmo/magicalimport)
+[![CI](https://github.com/podhmo/magicalimport/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/podhmo/magicalimport/actions/workflows/ci.yml)
 
 `magicalimport` is a Python library that provides a flexible way to import modules and symbols directly from their physical file paths.
 
