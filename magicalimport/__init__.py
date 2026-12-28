@@ -10,10 +10,12 @@ logger = logging.getLogger(__name__)
 
 # Moved from compat.py
 def _create_module(module_id, path):
+    logger.debug("	-> %s, %s (module_id, path)", module_id, path)
     spec = spec_from_file_location(module_id, path)
     module = module_from_spec(spec)
     sys.modules[module_id] = module
     spec.loader.exec_module(module)
+    logger.debug("	<- %s (module)", module)
     return module
 
 

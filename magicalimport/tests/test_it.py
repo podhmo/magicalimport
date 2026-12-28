@@ -48,3 +48,19 @@ class Tests(unittest.TestCase):
         expose_members(foo, ["_age"])
 
         self.assertEqual(_age, "*secret*")  # NOQA
+
+
+    def test_debug_logging_on_create_module(self):
+        import logging
+
+        path = os.path.join(here, "../../examples/a/b/c/foo.py")
+        with self.assertLogs("magicalimport", level=logging.DEBUG) as cm:
+            foo = self._callFUT(path, as_="foo_debug_logging")
+
+        self.assertEqual(foo.name, "foo")
+        messages = [record.getMessage() for record in cm.records]
+        self.assertTrue(
+            any("foo_debug_logging" in m and "foo.py" in m for m in messages),
+            "expected debug logs mentioning the module id and path "
+            "when a module is created",
+        )
