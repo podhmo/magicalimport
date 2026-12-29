@@ -14,7 +14,13 @@ def _create_module(module_id, path):
     spec = spec_from_file_location(module_id, path)
     module = module_from_spec(spec)
     sys.modules[module_id] = module
-    spec.loader.exec_module(module)
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        # Do not return a partially initialized module on the next import.
+        if sys.modules.get(module_id) is module:
+            del sys.modules[module_id]
+        raise
     logger.debug("	<- %s (module)", module)
     return module
 

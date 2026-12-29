@@ -27,6 +27,25 @@ class Tests(unittest.TestCase):
 
         self.assertEqual(name, "foo")
 
+    def test_retry_after_failed_import(self):
+        import sys
+        import tempfile
+        from pathlib import Path
+
+        module_id = "foo_retry"
+        self.addCleanup(sys.modules.pop, module_id, None)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "foo.py"
+            path.write_text("raise RuntimeError('not ready')\n", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "not ready"):
+                self._callFUT(str(path), as_=module_id)
+            self.assertNotIn(module_id, sys.modules)
+
+            path.write_text("name = 'foo'\n", encoding="utf-8")
+            foo = self._callFUT(str(path), as_=module_id)
+            self.assertEqual(foo.name, "foo")
+            self.assertIs(sys.modules[module_id], foo)
+
     def test_expose_all_members(self):
         from magicalimport import expose_all_members
 
