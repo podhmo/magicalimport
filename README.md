@@ -78,6 +78,8 @@ print(helper.greet("again"))
 
 This allows you to use the same function for both types of imports, simplifying your code.
 
+For a file under a `sys.path` entry, `magicalimport` tries the corresponding dotted import. For example, if `src` is on `sys.path`, loading `src/app/model.py` can reuse `app.model` and loading `src/app/__init__.py` can reuse `app`. If more than one entry covers the file, an existing import of that file takes priority. If the dotted name points to a different file, the requested path can still be loaded under a generated name.
+
 ## Importing Symbols
 
 You can also import a specific symbol (a class, function, or variable) from a module using `import_symbol`. The symbol is specified using a string in the format `path/to/module.py:symbol_name`.
@@ -115,6 +117,8 @@ print(HTTPConnection)
 *   `sym` (str): The string representing the symbol to import, in the format `<module_path>:<symbol_name>`.
 *   `here`: Same as above.
 *   `sep` (str): The separator between the module path and the symbol name.
+
+Only the last separator splits the symbol from its module. For example, `import_symbol(r"C:\my plugins\helper.py:greet")` keeps the Windows drive letter with the path.
 
 ### `expose_all_members(module)`
 
