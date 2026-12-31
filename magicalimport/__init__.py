@@ -2,7 +2,7 @@ import logging
 import os.path
 import sys
 from importlib import import_module as import_module_original
-from importlib.util import spec_from_file_location
+from importlib.util import find_spec, spec_from_file_location
 from importlib.util import module_from_spec
 
 logger = logging.getLogger(__name__)
@@ -49,12 +49,53 @@ def _module_id_from_path(path):
     return module_id
 
 
-_FAILED = set()  # singleton
+def _module_name_from_path(path, directory):
+    """Map a file below a sys.path entry to its dotted import name."""
+    if not isinstance(directory, str):
+        return None
+    try:
+        relative = os.path.relpath(path, directory or os.curdir)
+    except ValueError:  # Different drives on Windows.
+        return None
+
+    parts = relative.split(os.sep)
+    if parts[0] == os.pardir:
+        return None
+    if parts[-1] == "__init__.py":
+        parts.pop()
+    else:
+        parts[-1] = parts[-1].removesuffix(".py")
+    # A literal dot in a filename is not a package boundary.
+    if not parts or any("." in part for part in parts):
+        return None
+    return ".".join(parts)
+
+
+def _matches_file(origin, path):
+    return origin and os.path.normcase(os.path.abspath(origin)) == os.path.normcase(path)
+
+
+def _resolves_to_file(name, path):
+    # find_spec("a.b") imports "a". Check each parent directory first so
+    # another package of the same name isn't initialized along the way.
+    parts = name.split(".")
+    for index in range(1, len(parts)):
+        parent = ".".join(parts[:index])
+        if parent in sys.modules:
+            locations = getattr(sys.modules[parent], "__path__", ())
+        else:
+            spec = find_spec(parent)
+            locations = spec.submodule_search_locations if spec else None
+        remainder = ".".join(parts[index:])
+        if not locations or not any(
+            _module_name_from_path(path, entry) == remainder for entry in locations
+        ):
+            return False
+    spec = find_spec(name)
+    return spec is not None and _matches_file(spec.origin, path)
 
 
 def import_from_physical_path(path, as_=None, here=None, _depth=1, cwd=True):
-    global _FAILED
-
     if here is None:
         if cwd:
             here = os.getcwd()
@@ -76,36 +117,28 @@ def import_from_physical_path(path, as_=None, here=None, _depth=1, cwd=True):
     if module_id in sys.modules:
         return sys.modules[module_id]
 
-    guess_path = path.replace("/__init__.py", "")
-
     if as_ is None:
+        # Overlapping roots (e.g. cwd and src/) can expose the same file under
+        # several names. Check for an existing import before executing it again.
+        candidates = []
         for sys_path in sys.path:
-            if not guess_path.startswith(sys_path):
+            guessed_module = _module_name_from_path(path, sys_path)
+            if not guessed_module:
                 continue
-
-            guessed_module = (
-                guess_path[len(sys_path) :]
-                .lstrip("/")
-                .rsplit(".py", 1)[0]
-                .replace("/", ".")
-            )
-            if guessed_module in _FAILED:
+            if guessed_module in sys.modules:
+                module = sys.modules[guessed_module]
+                if _matches_file(getattr(module, "__file__", None), path):
+                    return module
                 continue
+            if guessed_module not in candidates:
+                candidates.append(guessed_module)
 
-            try:
-                m = import_module_original(guessed_module)
-                return m
-            except ModuleNotFoundError:
-                _FAILED.add(guessed_module)
-            except ImportError as e:
-                if ImportError.__module__ != ModuleNotFoundError.__module__:
-                    if str(e).startswith("No module named"):
-                        _FAILED.add(guessed_module)
-                        continue
-                raise
+        for guessed_module in candidates:
+            if _resolves_to_file(guessed_module, path):
+                return import_module_original(guessed_module)
 
-    if "." in module_id and as_ is None:
-        parent_module_id = module_id.rsplit(".")[0]
+    if "." in module_id and as_ is None and os.path.basename(path) != "__init__.py":
+        parent_module_id = module_id.rsplit(".", 1)[0]
         if parent_module_id not in sys.modules:
             init_py = os.path.join(os.path.dirname(path), "__init__.py")
             if os.path.exists(init_py):
@@ -153,7 +186,7 @@ def import_module(module_path, here=None, sep=":", _depth=2, cwd=True):
 def import_symbol(sym, here=None, sep=":", ns=None, silent=False, _depth=3, cwd=True):
     if ns is not None and sep not in sym:
         sym = "{}{}{}".format(ns, sep, sym)
-    module_path, fn_name = sym.rsplit(sep, 2)
+    module_path, fn_name = sym.rsplit(sep, 1)
     try:
         module = import_module(module_path, here=here, sep=sep, _depth=_depth, cwd=cwd)
     except (
